@@ -41,11 +41,36 @@ class HackerNewsScraper(BaseScraper):
             result.collect(f"story:{story_id}", self._fetch_story_item(story_id, since))
             for story_id in story_ids[:self.config.get("fetch_top_stories", 30)]
         ))
+        if show_limit := self.config.get("fetch_show_stories", 0):
+            await self._fetch_show_stories(result, since, show_limit)
         return result
 
-    async def _fetch_story_item(self, story_id: int, since: datetime) -> List[ContentItem]:
+    async def _fetch_show_stories(self, result: FetchResult, since: datetime, limit: int) -> None:
+        """Add Show HN posts, which rarely reach the front-page score cutoff."""
+        try:
+            response = await self.client.get(f"{self.base_url}/showstories.json")
+            response.raise_for_status()
+            show_ids = response.json()
+            if not isinstance(show_ids, list):
+                raise ValueError("Hacker News returned an invalid story list")
+        except Exception as exc:
+            result.fail("showstories", exc)
+            return
+        seen = {item.id for item in result.items}
+        new_ids = [i for i in show_ids[:limit] if self._generate_id("hackernews", "story", str(i)) not in seen]
+        min_score = self.config.get("show_min_score", 5)
+        await asyncio.gather(*(
+            result.collect(f"story:{story_id}", self._fetch_story_item(story_id, since, min_score))
+            for story_id in new_ids
+        ))
+
+    async def _fetch_story_item(
+        self, story_id: int, since: datetime, min_score: Optional[int] = None
+    ) -> List[ContentItem]:
         story = await self._fetch_story(story_id)
-        if not story or story.get("score", 0) < self.config.get("min_score", 100):
+        if min_score is None:
+            min_score = self.config.get("min_score", 100)
+        if not story or story.get("score", 0) < min_score:
             return []
         if story.get("dead") or story.get("deleted") or story.get("type", "story") != "story":
             return []

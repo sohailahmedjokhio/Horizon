@@ -64,3 +64,6 @@ logs/*.log
 todo.txt
 .ruff_cache
 .pytest_cache
+
+# Innovation Radar state (kept on the radar-data branch)
+data/radar/

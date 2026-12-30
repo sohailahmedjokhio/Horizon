@@ -1,0 +1,11 @@
+{
+  "id": "innovation-radar",
+  "name": "Innovation Radar",
+  "match": "match.md",
+  "analysis": "analysis.md",
+  "content": {"analysis_max_chars": 700, "enrichment_max_chars": 2500, "sampling": "prefix"},
+  "enrichment": {
+    "prompt": "enrichment.md",
+    "blocks": [{"id": "summary", "type": "section", "tools": [], "primary": true}]
+  }
+}

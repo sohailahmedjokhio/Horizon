@@ -339,6 +339,9 @@ class GitHubSourceConfig(BaseModel):
     since: Optional[str] = None  # trending chart: "daily" (default), "weekly", "monthly"
     language: Optional[str] = None  # trending: programming language filter
     spoken_language: Optional[str] = None  # trending: mapped to spoken_language_code
+    query: Optional[str] = None  # search: GitHub repository search qualifiers
+    created_within_days: Optional[int] = Field(default=None, gt=0)  # search: only recently created repos
+    fetch_limit: int = Field(default=20, ge=1, le=100)  # search: repositories per query
     enabled: bool = True
     category: Optional[str] = None
     profile: ProfileRoute = None
@@ -359,6 +362,8 @@ class HackerNewsConfig(BaseModel):
     enabled: bool = True
     fetch_top_stories: int = Field(default=30, ge=0)
     min_score: int = 100
+    fetch_show_stories: int = Field(default=0, ge=0)  # Show HN posts; 0 disables the list
+    show_min_score: int = 5
     category: Optional[str] = None
     profile: ProfileRoute = None
 
@@ -905,6 +910,25 @@ class DigestConfig(BaseModel):
         return value
 
 
+class RadarConfig(BaseModel):
+    """Settings for the sectioned Innovation Radar report (``horizon-radar``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    profile: str = "innovation-radar"
+    timezone: str = "Asia/Karachi"
+    recipients_env: str = "RADAR_EMAIL_TO"
+    max_candidates: int = Field(default=160, gt=0)
+    score_batch_size: int = Field(default=20, gt=0, le=50)
+    min_score: float = Field(default=5.5, ge=1, le=10)
+    repeat_after_days: int = Field(default=14, ge=0)
+    projects: int = Field(default=10, gt=0)
+    tools: int = Field(default=5, ge=0)
+    github: int = Field(default=5, ge=0)
+    opportunities: int = Field(default=5, ge=0)
+    technologies: int = Field(default=3, ge=0)
+
+
 class Config(BaseModel):
     """Main configuration model."""
 
@@ -921,6 +945,7 @@ class Config(BaseModel):
     email: Optional[EmailConfig] = None
     webhook: Optional[WebhookConfig] = None
     wechat: Optional[WeChatConfig] = None
+    radar: Optional[RadarConfig] = None
 
     @field_validator("ai", mode="before")
     @classmethod

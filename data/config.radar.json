@@ -1,0 +1,87 @@
+{
+  "ai": {
+    "models": [
+      {"provider": "gemini", "model": "gemini-3.6-flash", "api_key_env": "GOOGLE_API_KEY"}
+    ],
+    "temperature": 0.3,
+    "max_tokens": 24000,
+    "throttle_sec": 6,
+    "languages": ["en"]
+  },
+  "processing": {
+    "profiles_dir": "radar/profiles",
+    "default_profile": "innovation-radar",
+    "profile_settings": {"innovation-radar": {"threshold": 5.5, "topic_dedup": true}}
+  },
+  "collection": {"time_window_hours": 72},
+  "radar": {
+    "timezone": "Asia/Karachi",
+    "recipients_env": "RADAR_EMAIL_TO",
+    "max_candidates": 160,
+    "score_batch_size": 20,
+    "min_score": 5.5,
+    "repeat_after_days": 14,
+    "projects": 10,
+    "tools": 5,
+    "github": 5,
+    "opportunities": 5,
+    "technologies": 3
+  },
+  "email": {
+    "enabled": true,
+    "smtp_server": "smtp.gmail.com",
+    "smtp_port": 465,
+    "imap_enabled": false,
+    "imap_server": "imap.gmail.com",
+    "email_address": "${RADAR_SMTP_USER}",
+    "password_env": "RADAR_SMTP_PASSWORD",
+    "sender_name": "Innovation Radar"
+  },
+  "sources": {
+    "github": [
+      {"type": "trending", "since": "daily", "category": "github"},
+      {"type": "trending", "since": "daily", "language": "python", "category": "github"},
+      {"type": "trending", "since": "daily", "language": "typescript", "category": "github"},
+      {"type": "trending", "since": "daily", "language": "rust", "category": "github"},
+      {"type": "search", "query": "stars:>40", "created_within_days": 7, "fetch_limit": 40, "category": "github"},
+      {"type": "search", "query": "topic:ai-agents stars:>15", "created_within_days": 14, "fetch_limit": 20, "category": "github"},
+      {"type": "search", "query": "topic:robotics stars:>8", "created_within_days": 30, "fetch_limit": 15, "category": "github"},
+      {"type": "search", "query": "topic:developer-tools stars:>15", "created_within_days": 14, "fetch_limit": 15, "category": "github"}
+    ],
+    "hackernews": {"enabled": true, "fetch_top_stories": 60, "min_score": 60, "fetch_show_stories": 80, "show_min_score": 4, "category": "community"},
+    "rss": [
+      {"name": "Product Hunt", "url": "https://www.producthunt.com/feed", "category": "launches"},
+      {"name": "BetaList", "url": "https://feeds.feedburner.com/BetaList", "category": "launches"},
+      {"name": "Lobsters Show", "url": "https://lobste.rs/t/show.rss", "category": "launches"},
+      {"name": "DEV showdev", "url": "https://dev.to/feed/tag/showdev", "category": "launches"},
+      {"name": "Console.dev", "url": "https://console.dev/rss.xml", "category": "developer-tools"},
+      {"name": "GitHub Open Source Blog", "url": "https://github.blog/open-source/feed/", "category": "developer-tools"},
+      {"name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/", "category": "ai"},
+      {"name": "Hugging Face Blog", "url": "https://huggingface.co/blog/feed.xml", "category": "ai"},
+      {"name": "TLDR AI", "url": "https://tldr.tech/api/rss/ai", "category": "ai"},
+      {"name": "TechCrunch Startups", "url": "https://techcrunch.com/category/startups/feed/", "category": "startups"},
+      {"name": "IEEE Spectrum Robotics", "url": "https://spectrum.ieee.org/feeds/topic/robotics.rss", "category": "robotics"},
+      {"name": "The Robot Report", "url": "https://www.therobotreport.com/feed/", "category": "robotics"},
+      {"name": "Hackaday Robots", "url": "https://hackaday.com/category/robots-hacks/feed/", "category": "robotics"},
+      {"name": "MIT Technology Review", "url": "https://www.technologyreview.com/feed/", "category": "research"},
+      {"name": "arXiv Robotics", "url": "https://export.arxiv.org/api/query?search_query=cat:cs.RO&sortBy=submittedDate&sortOrder=descending&max_results=15", "category": "research"},
+      {"name": "arXiv AI", "url": "https://export.arxiv.org/api/query?search_query=cat:cs.AI&sortBy=submittedDate&sortOrder=descending&max_results=15", "category": "research"}
+    ],
+    "reddit": {
+      "enabled": false,
+      "fetch_comments": 0,
+      "subreddits": [
+        {"subreddit": "SideProject", "sort": "top", "time_filter": "day", "fetch_limit": 25, "min_score": 15, "category": "indie"},
+        {"subreddit": "LocalLLaMA", "sort": "top", "time_filter": "day", "fetch_limit": 25, "min_score": 60, "category": "ai"}
+      ]
+    },
+    "telegram": {"enabled": false},
+    "mastodon": {
+      "enabled": true,
+      "hashtags": [
+        {"tag": "buildinpublic", "min_favourites": 3, "category": "indie"},
+        {"tag": "opensource", "min_favourites": 15, "category": "indie"}
+      ]
+    }
+  }
+}

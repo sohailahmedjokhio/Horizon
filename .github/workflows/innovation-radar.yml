@@ -1,0 +1,137 @@
+name: Innovation Radar
+
+on:
+  schedule:
+    # GitHub cron uses UTC. Pakistan is UTC+5 all year, so 03:00 UTC is 08:00 PKT.
+    - cron: '0 3 * * *'
+    # Backup at 09:30 PKT, for days when GitHub drops the first run or it fails.
+    # It does nothing when today's report has already been delivered.
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+    inputs:
+      regenerate:
+        description: Replace today's report if it already exists
+        type: boolean
+        default: false
+      resend:
+        description: Send today's email even if it was already delivered
+        type: boolean
+        default: false
+      test_email_only:
+        description: Only send a short test email
+        type: boolean
+        default: false
+
+# Two runs at once could both send. Queue them, and never cancel one mid-delivery.
+concurrency:
+  group: innovation-radar
+  cancel-in-progress: false
+
+permissions:
+  contents: write # radar-data and gh-pages branches
+
+env:
+  GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+  RADAR_SMTP_USER: ${{ secrets.RADAR_SMTP_USER }}
+  RADAR_SMTP_PASSWORD: ${{ secrets.RADAR_SMTP_PASSWORD }}
+  RADAR_EMAIL_TO: ${{ secrets.RADAR_EMAIL_TO }}
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash # Runs with pipefail, so "| tee" cannot hide a failure.
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Check configuration
+        run: |
+          mkdir -p logs
+          uv run --locked horizon-radar check 2>&1 | tee logs/check.log
+
+      - name: Send test email
+        if: inputs.test_email_only
+        run: uv run --locked horizon-radar test-email 2>&1 | tee logs/email.log
+
+      - name: Restore radar memory
+        if: ${{ !inputs.test_email_only }}
+        run: bash scripts/radar-state.sh restore
+
+      # Fix the date once, so a run that crosses midnight cannot mix two days.
+      - name: Set report date
+        run: echo "RADAR_DATE=$(TZ=Asia/Karachi date +%F)" >> "$GITHUB_ENV"
+
+      - name: Generate report
+        id: generate
+        if: ${{ !inputs.test_email_only }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.regenerate && '--force' || '' }}
+        run: uv run --locked horizon-radar --date "$RADAR_DATE" generate $FORCE 2>&1 | tee logs/generate.log
+
+      # Saved before sending: a retry after an SMTP failure reuses this report.
+      - name: Save report
+        if: steps.generate.outcome == 'success'
+        run: bash scripts/radar-state.sh save "Report $RADAR_DATE"
+
+      - name: Send email
+        id: email
+        if: steps.generate.outcome == 'success'
+        env:
+          FORCE: ${{ inputs.resend && '--force' || '' }}
+        run: |
+          uv run --locked horizon-radar --date "$RADAR_DATE" send $FORCE 2>&1 | tee logs/email.log
+          bash scripts/radar-state.sh save "Delivered $RADAR_DATE"
+
+      # The dashboard does not depend on email, and an email failure still fails the run.
+      - name: Build dashboard
+        id: site
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: |
+          uv run --locked horizon-radar site 2>&1 | tee logs/site.log
+          sed -i -e "s|^baseurl:.*|baseurl: \"/${GITHUB_REPOSITORY#*/}\"|" \
+            -e "s|^url:.*|url: \"https://${GITHUB_REPOSITORY_OWNER}.github.io\"|" docs/_config.yml
+          bash scripts/pages-language-index.sh --include-published
+
+      - name: Publish dashboard
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ github.token }}
+          publish_dir: ./docs
+          keep_files: true
+          commit_message: "Innovation Radar ${{ env.RADAR_DATE }}"
+          publish_branch: gh-pages
+          enable_jekyll: true
+
+      - name: Write run summary
+        if: always()
+        run: |
+          {
+            echo "## Innovation Radar $RADAR_DATE"
+            echo '```text'
+            cat logs/*.log 2>/dev/null || echo "No logs were written."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: radar-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: logs/
+          retention-days: 30
+          if-no-files-found: ignore

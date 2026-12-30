@@ -3,7 +3,7 @@
 import os
 import re
 from collections.abc import AsyncIterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from urllib.parse import quote
 import httpx
@@ -77,6 +77,8 @@ class GitHubScraper(BaseScraper):
                 if spoken:
                     label += f":spoken={quote(spoken, safe='')}"
                 await result.collect(label, self._fetch_trending(source, since))
+            elif source.type == "search" and source.query:
+                await result.collect(f"search:{source.query}", self._search_repositories(source))
             else:
                 result.fail(source.username or source.repo or source.type, ValueError("Invalid GitHub source configuration"))
 
@@ -175,6 +177,52 @@ class GitHubScraper(BaseScraper):
             ):
                 return []
             raise ValueError("Invalid GitHub Trending page")
+        return items
+
+    async def _search_repositories(self, source: GitHubSourceConfig) -> List[ContentItem]:
+        """Find repositories through the official search API, most starred first.
+
+        Like Trending this is a live snapshot, so the fetch window does not apply;
+        ``created_within_days`` limits results to young repositories instead.
+        """
+        now = datetime.now(timezone.utc)
+        query = source.query or ""
+        if source.created_within_days:
+            query += f" created:>={(now - timedelta(days=source.created_within_days)).date().isoformat()}"
+        response = await self.client.get(
+            f"{self.base_url}/search/repositories",
+            headers=self._get_headers(),
+            follow_redirects=True,
+            params={"q": query, "sort": "stars", "order": "desc", "per_page": source.fetch_limit},
+        )
+        response.raise_for_status()
+        items = []
+        for repo in response.json()["items"]:
+            if repo.get("fork") or repo.get("archived"):
+                continue
+            topics = ", ".join(repo.get("topics") or [])
+            parts = [
+                f"GitHub repository created {repo['created_at'][:10]}: {repo['full_name']}",
+                f"Description: {repo['description']}" if repo.get("description") else "",
+                f"Programming language: {repo['language']}" if repo.get("language") else "",
+                f"Topics: {topics}" if topics else "",
+                f"Total stars: {repo['stargazers_count']}",
+            ]
+            items.append(ContentItem(
+                id=self._generate_id("github", "search", repo["full_name"]),
+                source_type=SourceType.GITHUB,
+                title=repo["full_name"],
+                url=repo["html_url"],
+                content="\n".join(part for part in parts if part),
+                author=repo["owner"]["login"],
+                published_at=now,
+                profile=source.profile,
+                metadata={
+                    "stars_total": str(repo["stargazers_count"]),
+                    "language": repo.get("language") or "",
+                    "category": source.category,
+                },
+            ))
         return items
 
     async def _user_event_pages(
